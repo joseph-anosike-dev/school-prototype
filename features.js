@@ -98,6 +98,7 @@
     saveState(); showToast('Test created and assigned to the class.', 'success');
   };
 
+  window.PQ_DATA = PQ;
   // ---- Study Hub (student): tutor, plan, PQ practice ----
   const REPLY = [[/quadratic|factor/i, 'Find two numbers that multiply to c and add to b, then split the middle term. Try x² − 5x + 6: the numbers are −2 and −3. Now you try x² − 7x + 12: what two numbers do you get?'], [/photosyn/i, 'Plants use light, water and CO₂ to make glucose and oxygen, inside chloroplasts. Can you say which part of the cell traps the light?'], [/index|indices/i, 'Same base, multiplying: add the powers. Dividing: subtract. Try 5⁶ ÷ 5² and tell me what you get.']];
   window.askTutor = e => {
@@ -134,4 +135,81 @@
     return _view();
   };
   window.addEventListener('DOMContentLoaded', paintDock);
+})();
+
+/** Pass 2: payment processing, proprietor attention panel, teacher AI Studio, student revision tools, parent home-study view. */
+(function () {
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ext = () => state.ext;
+  const btn = 'px-4 py-2 text-xs font-semibold bg-navy-900 text-white rounded-xl';
+  const box = 'bg-white p-5 rounded-2xl border border-slate-200 shadow-sm';
+
+  // 3: payment shows a processing step before the receipt
+  const _pay = submitSimulatedPayment;
+  submitSimulatedPayment = function (e, id) {
+    e.preventDefault(); const form = e.target;
+    openModal('<div class="p-10 text-center"><p class="font-semibold">Processing payment…</p><p class="text-xs text-slate-500 mt-1">Confirming with bank</p></div>', 'max-w-sm');
+    setTimeout(() => _pay({ preventDefault() {}, target: form }, id), 1400);
+  };
+
+  // 4: proprietor/admin attention panel and collection by class (recomputed from live state)
+  const _ao = renderAdminOverview;
+  renderAdminOverview = function () {
+    const owing = state.students.filter(s => s.feeExpected - s.feePaid > 0).sort((a, b) => (b.feeExpected - b.feePaid) - (a.feeExpected - a.feePaid));
+    const low = state.students.filter(s => s.attendanceRate < 92);
+    const byClass = state.classes.map(c => { const l = state.students.filter(s => s.classId === c.id), e = l.reduce((a, s) => a + s.feeExpected, 0), p = l.reduce((a, s) => a + s.feePaid, 0); return { n: c.name, pct: e ? Math.round(p / e * 100) : 0 }; });
+    return _ao() + `<div class="grid md:grid-cols-2 gap-4 mt-6"><div class="${box}"><h3 class="font-bold mb-2">Needs attention</h3>${owing.slice(0, 4).map(s => `<p class="text-sm py-1 border-b border-slate-100">${esc(s.name)} owes ${formatNGN(s.feeExpected - s.feePaid)}</p>`).join('')}${low.map(s => `<p class="text-sm py-1 border-b border-slate-100">${esc(s.name)}: attendance ${s.attendanceRate}%</p>`).join('') || ''}<button onclick="remindAll()" class="${btn} mt-3">Send fee reminders</button></div><div class="${box}"><h3 class="font-bold mb-2">Fee collection by class</h3>${byClass.map(c => `<div class="mb-2"><div class="flex justify-between text-xs"><span>${esc(c.n)}</span><span>${c.pct}%</span></div><div class="h-2 bg-slate-100 rounded"><div class="h-2 bg-emerald-600 rounded" style="width:${c.pct}%"></div></div></div>`).join('')}</div></div>`;
+  };
+  window.remindAll = () => {
+    const l = state.students.filter(s => s.feeExpected > s.feePaid);
+    openModal(`<div class="p-6"><h3 class="font-bold mb-2">WhatsApp reminder preview</h3><div class="bg-emerald-50 rounded-xl p-3 text-sm mb-3">Dear ${esc(l[0] ? l[0].guardian : 'Parent')}, a balance of ${l[0] ? formatNGN(l[0].feeExpected - l[0].feePaid) : '₦0'} is outstanding for ${esc(l[0] ? l[0].name : 'your ward')}. Pay securely in the Kingsbridge portal. Thank you.</div><button class="${btn}" onclick="closeModal();showToast('Reminders queued for ${l.length} parent(s).','success')">Send to ${l.length} parent(s)</button></div>`, 'max-w-md');
+  };
+
+  // 14-15, 17-18, 20, 22: Teacher AI Studio (simulated generation)
+  const st = { tab: 'lesson', out: '' };
+  const TABS = { lesson: 'Lesson planner', formats: 'Teaching formats', solver: 'PQ solver', tiers: 'Tiered assignment', weak: 'Weak topics', comment: 'Report comment' };
+  window.studioTab = t => { st.tab = t; st.out = ''; renderApp(); };
+  window.studioRun = e => {
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)), t = (f.topic || '').trim() || 'the topic';
+    if (st.tab === 'lesson') st.out = `<b>${esc(t)}: 40-minute lesson (${esc(f.cls)})</b><br>Objective: students can explain and apply ${esc(t)} in WASSCE/JAMB-style questions.<br>0-5 min: recall quiz. 5-15 min: worked example on the board. 15-30 min: paired practice with 3 past questions. 30-40 min: exit ticket and summary.<br>Syllabus link: ${esc(f.subj)} core objectives; coverage updated.`;
+    if (st.tab === 'formats') st.out = ['Lecture notes: 5 key points on ' + t, 'Socratic: "What happens if…?" ×4 questions', 'Group activity: teams solve one problem and present', 'Demo script: a 3-step practical with local materials', 'Story: explain ' + t + ' using a Port Harcourt market scenario', 'Flipped class: 10-minute pre-reading plus 3 questions'].map(x => `<p class="py-1 border-b border-slate-100">${esc(x)}</p>`).join('');
+    if (st.tab === 'solver') { const p = PQ_DATA.find(x => x.id == f.pq); st.out = `<b>${esc(p.q)}</b><br>Answer: ${p.a} (${esc(p.o['ABCD'.indexOf(p.a)])})<br>Steps: ${esc(p.why)}<br>Common mistake: skipping the check step and guessing from the options.<br>Marking points: method (1), correct working (1), final answer (1).`; }
+    if (st.tab === 'tiers') st.out = `<b>${esc(t)}</b><br>Support: 3 guided questions with the first step given.<br>Core: 5 standard past-question style items.<br>Stretch: 2 multi-step problems plus one explain-your-reasoning question.<br>Marking scheme attached. Tiers auto-assigned from each student's last scores.`;
+    if (st.tab === 'comment') { const s = state.students.find(x => x.id === f.stu), tone = f.tone; st.out = `${esc(s.name)} ${s.attendanceRate >= 95 ? 'has shown excellent commitment and punctuality' : 'would benefit from more consistent attendance'}. ${tone === 'Firm' ? 'Greater effort is expected next term.' : 'Keep up the steady progress and keep revising weak topics.'}`; }
+    renderApp();
+  };
+  function renderStudio() {
+    const sel = (n, a) => `<select name="${n}" class="border rounded-lg px-2 py-2 text-sm">${a.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>`;
+    const inp = '<input name="topic" placeholder="Topic e.g. Quadratic equations" class="border rounded-lg px-3 py-2 text-sm flex-1">';
+    const fields = { lesson: inp + sel('cls', state.classes.map(c => [c.name, c.name])) + sel('subj', [['Mathematics', 'Mathematics'], ['English', 'English'], ['Biology', 'Biology']]), formats: inp, tiers: inp, solver: sel('pq', PQ_DATA.map(p => [p.id, p.sub + ': ' + p.q.slice(0, 40)])), comment: sel('stu', state.students.map(s => [s.id, s.name])) + sel('tone', [['Warm', 'Warm'], ['Firm', 'Firm']]) }[st.tab];
+    const weak = [['Quadratic equations', '58% of SS2A missed', 'Reteach with factorisation drills'], ['Motion', '49% missed', 'Add graph-reading practice'], ['Photosynthesis', '31% missed', 'One revision quiz']];
+    return `<div class="space-y-4"><h2 class="text-2xl font-bold">AI Studio</h2><div class="flex gap-2 flex-wrap">${Object.entries(TABS).map(([k, l]) => `<button onclick="studioTab('${k}')" class="px-3 py-1.5 text-xs rounded-full ${st.tab === k ? 'bg-navy-900 text-white' : 'bg-slate-100'}">${l}</button>`).join('')}</div>${st.tab === 'weak' ? `<div class="${box}">${weak.map(w => `<p class="text-sm py-2 border-b border-slate-100"><b>${w[0]}</b>: ${w[1]}. ${w[2]}</p>`).join('')}</div>` : `<form onsubmit="studioRun(event)" class="flex gap-2 flex-wrap">${fields}<button class="${btn}">Generate</button></form>`}${st.out ? `<div class="${box} text-sm leading-relaxed">${st.out}</div>` : ''}</div>`;
+  }
+
+  // 29-31, 36: student exam mode, flashcards, explain differently, points
+  const _sh = window.setMode;
+  window.setMode = m => { ext().mode = m; saveState(); renderApp(); };
+  window.explainAgain = i => { const m = ext().chat[i - 1]; ext().chat.splice(i + 1, 0, { r: 'tutor', t: 'Simpler: think of it as steps you repeat. ' + m.t.split('.')[0] + '. Mnemonic: Read, Plan, Solve, Check.' }); saveState(); renderApp(); };
+  function studentExtras() {
+    const x = ext(), mode = x.mode || 'JAMB', wrong = PQ_DATA.filter(p => x.pq[p.id] && x.pq[p.id] !== p.a), pts = PQ_DATA.filter(p => x.pq[p.id] === p.a).length * 10 + Object.values(x.ticks || {}).filter(Boolean).length * 5;
+    return `<div class="${box} mt-6"><div class="flex justify-between"><h3 class="font-bold">Exam mode</h3><span class="text-xs font-semibold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">${pts} points${pts >= 30 ? ' • Topic Starter badge' : ''}</span></div><div class="flex gap-2 my-2">${['WASSCE', 'NECO', 'JAMB'].map(m => `<button onclick="setMode('${m}')" class="px-3 py-1 text-xs rounded-full ${mode === m ? 'bg-navy-900 text-white' : 'bg-slate-100'}">${m}</button>`).join('')}</div><p class="text-xs text-slate-500 mb-3">${mode === 'JAMB' ? '4 subjects, 40 questions each, 2 hours, CBT' : mode === 'WASSCE' ? '9 subjects, objective plus theory, paper-based' : 'Similar to WASSCE with NECO-style questions'}</p><h4 class="font-semibold text-sm mb-1">Revision cards from your mistakes</h4>${wrong.map(p => `<details class="border rounded-lg p-2 mb-1 text-sm"><summary>${esc(p.topic)}: ${esc(p.q)}</summary><p class="mt-1 text-emerald-800">${esc(p.why)}</p></details>`).join('') || '<p class="text-xs text-slate-500">Get a practice question wrong and a revision card appears here.</p>'}</div>`;
+  }
+
+  // 35: parent sees home study
+  const _po = renderParentOverview;
+  renderParentOverview = function () {
+    const x = ext(), done = Object.values(x.ticks || {}).filter(Boolean).length, ans = Object.keys(x.pq || {}).length;
+    return _po() + `<div class="${box} mt-6"><h3 class="font-bold mb-1">Home study this week</h3><p class="text-sm text-slate-600">${done} study session(s) completed, ${ans} practice question(s) attempted.${ans ? '' : ' No practice yet.'}</p></div>`;
+  };
+
+  // wiring
+  const _n = getNavItems;
+  getNavItems = function (r) { const n = _n(r); if (r === 'teacher') n.splice(n.findIndex(i => i.id === 'feedback'), 0, { id: 'aistudio', label: 'AI Studio', icon: 'wand-sparkles' }); return n; };
+  const _v = renderCurrentView;
+  renderCurrentView = function () {
+    if (state.currentRole === 'teacher' && state.currentView === 'aistudio') return renderStudio();
+    const h = _v();
+    return state.currentRole === 'student' && state.currentView === 'studyhub' ? h + studentExtras() : h;
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 })();
